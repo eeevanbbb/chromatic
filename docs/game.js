@@ -323,8 +323,17 @@ function undo() { const l = lines.filter(l => !l.dying).pop(); if (l) dropLine(l
 $('draw').onclick = () => { closePanel(); setDraw(!drawing); };
 $('undo').onclick = undo;
 $('clear').onclick = clearAll;
-$('more').onclick = () => { hint(''); const open = $('panel').hidden; $('panel').hidden = !open; $('more').setAttribute('aria-expanded', open); };
-function closePanel() { $('panel').hidden = true; $('more').setAttribute('aria-expanded', false); }
+$('more').onclick = () => { hint(''); showHelp(false); const open = $('panel').hidden; $('panel').hidden = !open; $('more').setAttribute('aria-expanded', open); };
+// Help lists keys where there is a keyboard, and gestures on touch screens
+const TIPS = touch
+  ? [['Drag', 'Make bricks'], ['Hold still', 'Pour a stream'], ['Tilt', 'Turn gravity'], ['Shake', 'Scatter the bricks'], ['Tap while drawing', 'Leave a peg']]
+  : [['D', 'Draw lines'], ['Z', 'Undo last line'], ['Delete', 'Clear bricks (or lines)'], ['R', 'Rain'], ['E', 'Enhanced sound'], ['S', 'Shake'], ['Arrows', 'Turn gravity'], ['?', 'Show this list']];
+$('infoName').textContent = $('helpName').textContent = touch ? 'Gestures' : 'Keyboard shortcuts';
+$('tips').innerHTML = TIPS.map(([k, v]) => `<div><dt>${touch ? k : `<kbd>${k}</kbd>`}</dt><dd>${v}</dd></div>`).join('');
+function showHelp(on) { $('help').hidden = !on; $('settings').hidden = on; $('panel').scrollTop = 0; }
+$('info').onclick = () => { showHelp(true); $('back').focus({ focusVisible: false }); };
+$('back').onclick = () => { showHelp(false); $('info').focus({ focusVisible: false }); };
+function closePanel() { showHelp(false); $('panel').hidden = true; $('more').setAttribute('aria-expanded', false); }
 
 function sync() {
   for (const k of ['voice', 'size']) for (const b of $(k).children) b.setAttribute('aria-pressed', b.dataset.v === String(cfg[k]));
@@ -351,6 +360,10 @@ addEventListener('keydown', e => {
   else if (key === 'r') { setRain(!cfg.rain); hint(cfg.rain ? 'Rain on' : 'Rain off', 1200); }
   else if (key === 'e') { setEnhanced(!cfg.enhanced); hint(cfg.enhanced ? 'Enhanced sound on' : 'Enhanced sound off', 1200); }
   else if (key === 'delete' || key === 'backspace' || key === 'c') { e.preventDefault(); clearAll(); }
+  else if (key === '?') {
+    const open = !$('panel').hidden && !$('help').hidden;
+    if (open) closePanel(); else { if ($('panel').hidden) $('more').click(); showHelp(true); }
+  }
   else if (key === 'z') undo();
   else if (key === 's') kick(12);
   else if (key === 'escape') closePanel();
