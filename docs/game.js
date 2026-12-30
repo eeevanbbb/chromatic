@@ -7,8 +7,12 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch = matchMedia('(pointer:coarse)').matches;
 
 // ---------- Settings ----------
-const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, enhanced: false, pause: false };
-try { Object.assign(cfg, JSON.parse(localStorage.getItem('chromatic') || '{}')); } catch {}
+const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, enhanced: true, pause: false, v: 2 };
+try {
+  const old = JSON.parse(localStorage.getItem('chromatic') || '{}');
+  if (old.v !== 2) { delete old.enhanced; old.v = 2; }   // saved before enhanced sound became the default
+  Object.assign(cfg, old);
+} catch {}
 const save = () => { try { localStorage.setItem('chromatic', JSON.stringify(cfg)); } catch {} };
 
 // ---------- Notes: hue = pitch class, C to B ----------
