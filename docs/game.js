@@ -38,7 +38,8 @@ function nextNote() {
 // Each set is 27 chromatic samples from the original app. LOW is the MIDI note of the first.
 const LOW = { 1: 71, 2: 59, 3: 71 };
 const sets = {};
-let ac, master, wet, comp, voices = 0;
+let ac, master, wet, comp;
+const ringing = new Set();
 
 // The busier it gets, the harder a hit must be to sound, so avalanches stay musical.
 let crowd = 0, crowdAt = 0;
@@ -104,21 +105,25 @@ function play(pc, brick, force, x, y) {
   if (!ac || ac.state !== 'running' || !cfg.voice) return;
   const now = ac.currentTime;
   const rich = cfg.enhanced, light = rich && force < 0.15;
-  if (voices > (light ? 32 : rich ? 52 : 40)) return;                // keep room for the big hits
   const midi = pc + brick.octave, set = sets[cfg.voice], low = LOW[cfg.voice];
   let i = midi - low, shift = 0;
   while (i < 0) { i += 12; shift--; }
   while (i > 26) { i -= 12; shift++; }
   const s = set && set[i]; if (!s) return;
-  voices++;
+  const top = s.gain * (rich ? 0.02 + 0.75 * force ** 1.5 : 0.06 + 0.5 * force ** 1.3);
+  if (ringing.size >= (rich ? 90 : 60)) {          // full: the most faded note gives up its place
+    let low, min = Infinity;
+    for (const n of ringing) { const l = n.top * Math.exp((n.at - now) / 0.45); if (l < min) { min = l; low = n; } }
+    if (min > top) return;
+    ringing.delete(low); low.g.gain.cancelScheduledValues(now); low.g.gain.setTargetAtTime(0, now, 0.012);
+    low.src.stop(now + 0.07);
+  }
   const src = ac.createBufferSource(), g = ac.createGain(), f = ac.createBiquadFilter();
   src.buffer = s.buf; src.playbackRate.value = 2 ** shift;
   f.type = 'lowpass'; f.frequency.value = 900 + 9000 * force;      // soft hits are darker
-  g.gain.value = s.gain * (0.06 + 0.5 * force ** 1.3);
+  g.gain.value = top;
   if (rich) {
     f.frequency.value = (700 + 11000 * force) * (1.25 - 0.5 * y / H);  // higher up is a little brighter
-    const top = s.gain * (0.02 + 0.75 * force ** 1.5);
-    g.gain.value = top;
     if (light) { g.gain.setValueAtTime(top, now + 0.02); g.gain.exponentialRampToValueAtTime(top * 0.01, now + 0.9); }
   }
   src.connect(f); f.connect(g);
@@ -126,7 +131,9 @@ function play(pc, brick, force, x, y) {
   if (rich) { g.connect(spot(x, y)); }
   else if (ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, x / W * 2 - 1)) * 0.7; g.connect(out); }
   if (!rich) { out.connect(master); out.connect(wet); }
-  src.onended = () => { voices--; out.disconnect(); };
+  const note = { src, g, top, at: now };
+  ringing.add(note);
+  src.onended = () => { ringing.delete(note); out.disconnect(); };
   src.start(now + (rich ? 0 : Math.random() * 0.012), s.at);
   if (light) src.stop(now + 0.95);
 }
@@ -321,8 +328,8 @@ function clearAll() {
   if (drawing) { lines.forEach(l => l.dying || dropLine(l)); return; }
   const d = Math.hypot(g.x, g.y) > 0.2 ? g : { x: 0, y: 1 };
   for (const b of bricks) {                        // bricks fall out through the floor
-    b.collisionFilter.mask = 0; b.fade = b.fade || 1; b.fadeMs = 2000; b.frictionAir = 0.07 + Math.random() * 0.05;  // sink slowly
-    Body.setVelocity(b, { x: b.velocity.x * 0.3 + d.x * 1.5 + Math.random() * 2 - 1, y: b.velocity.y * 0.3 + d.y * 1.5 + Math.random() * 2 - 1 });
+    b.collisionFilter.mask = 0; b.fade = 1; b.falling = 0.4 + Math.random() * 0.9;
+    Body.setVelocity(b, { x: b.velocity.x * 0.3 + d.x + Math.random() * 2 - 1, y: b.velocity.y * 0.3 + d.y + Math.random() * 2 - 1 });
   }
 }
 function undo() { const l = lines.filter(l => !l.dying).pop(); if (l) dropLine(l); }
@@ -539,16 +546,23 @@ function advance(now) {
 
   let n = 0;
   while (acc >= STEP && n++ < 5) {
-    for (const b of bricks) if (b.speed > TOP) Body.setSpeed(b, TOP);
+    const m = Math.hypot(g.x, g.y), dx = m > 0.2 ? g.x / m : 0, dy = m > 0.2 ? g.y / m : 1;
+    for (const b of bricks) {
+      if (b.falling) {                             // let go slowly, then gather speed
+        b.falling = Math.min(14, b.falling * 1.011);
+        Body.setVelocity(b, { x: b.velocity.x + (dx * b.falling - b.velocity.x) * 0.12, y: b.velocity.y + (dy * b.falling - b.velocity.y) * 0.12 });
+      }
+      if (b.speed > TOP) Body.setSpeed(b, TOP);
+    }
     Engine.update(engine, STEP); acc -= STEP;
   }
   if (acc > STEP) acc = 0;
 
   let gone = false;
   for (const b of bricks) {
-    if (b.fade) b.fade -= dt / (b.fadeMs || 700);
-    const p = b.position;
-    if (b.fade < 0 || !(Math.abs(p.x - W / 2) < W + 300 && Math.abs(p.y - H / 2) < H + 300)) { b.dead = gone = true; Composite.remove(world, b); }
+    if (b.fade && !b.falling) b.fade -= dt / 700;
+    const p = b.position, off = b.falling && (p.x < -150 || p.y < -150 || p.x > W + 150 || p.y > H + 150);
+    if (off || b.fade < 0 || !(Math.abs(p.x - W / 2) < W + 300 && Math.abs(p.y - H / 2) < H + 300)) { b.dead = gone = true; Composite.remove(world, b); }
   }
   if (gone) bricks = bricks.filter(b => !b.dead);
   if (!fingers.size && clock - busyAt > 700) $('bar').classList.remove('dim');
@@ -558,6 +572,6 @@ function advance(now) {
 addEventListener('resize', resize);
 resize(); sync();
 requestAnimationFrame(frame);
-window.__chromatic = { get state() { return { notes, heard, bricks: bricks.length, lines: lines.length, voices, audio: ac && ac.state, loaded: (sets[cfg.voice] || []).filter(Boolean).length, g: { ...g }, sensor,
+window.__chromatic = { get state() { return { notes, heard, bricks: bricks.length, lines: lines.length, audio: ac && ac.state, voices: ringing.size, loaded: (sets[cfg.voice] || []).filter(Boolean).length, g: { ...g }, sensor,
   escaped: bricks.filter(b => !b.fade && (b.position.x < 0 || b.position.y < 0 || b.position.x > W || b.position.y > H)).length }; } };
 }
