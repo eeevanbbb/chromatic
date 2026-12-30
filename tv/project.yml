@@ -1,0 +1,57 @@
+name: Chromatic
+options:
+  bundleIdPrefix: com.eeevanbbb
+  deploymentTarget:
+    tvOS: "17.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: SSVV96L8NH
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: 5.0
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Chromatic:
+    type: application
+    platform: tvOS
+    sources:
+      - path: Chromatic
+      - path: ../docs/sounds      # shared with the web version
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eeevanbbb.chromatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: Brand
+        TARGETED_DEVICE_FAMILY: 3
+    info:
+      path: Chromatic/Info.plist
+      properties:
+        CFBundleDisplayName: Chromatic
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: Black
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        GCSupportsControllerUserInteraction: true
+        GCSupportedGameControllers:
+          - ProfileName: MicroGamepad
+  ChromaticUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [UITests]
+    dependencies:
+      - target: Chromatic
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eeevanbbb.chromatic.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Chromatic:
+    build:
+      targets:
+        Chromatic: all
+        ChromaticUITests: [test]
+    test:
+      targets: [ChromaticUITests]
