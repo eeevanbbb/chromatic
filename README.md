@@ -9,3 +9,6 @@ Phone tilt needs HTTPS and does not work inside most iframes.
 
 Keys: arrows turn gravity, D draw, Z undo line, Delete clear, R rain, E enhanced sound, S shake, ? shortcut list.
 Physics: matter.js 0.20.0 (MIT).
+
+Run `./stamp.sh` before committing changes in `docs/`; it versions the asset links so
+browsers do not mix cached and new files.
