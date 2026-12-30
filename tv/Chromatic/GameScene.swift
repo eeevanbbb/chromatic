@@ -108,6 +108,9 @@ final class GameScene: SKScene, SKPhysicsContactDelegate {
     // Gravity as the player sees it: x to the right, y down.
     var aim = CGPoint(x: 0, y: 1)
     private(set) var g = CGPoint(x: 0, y: 1)
+    private var turned = -1e9
+    /// Turns gravity from the remote or keyboard, and shows the dial for a moment.
+    func turn(_ to: CGPoint) { aim = to; turned = clock }
     private var W: CGFloat { size.width }
     private var H: CGFloat { size.height }
 
@@ -417,7 +420,8 @@ final class GameScene: SKScene, SKPhysicsContactDelegate {
         let show: CGFloat = game.started && !game.menuOpen && (pressing || clock - moved < 2500) ? 0.9 : 0
         pointer.alpha += (show - pointer.alpha) * min(1, ms / (show > 0 ? 60 : 350)); pointer.position = cursor
         if game.drawing { pointer.texture = Art.dot; pointer.size = CGSize(width: 12, height: 12) } else { size(pointer, radius: pressing ? 10 : 13) }
-        dial.alpha += ((game.started && !game.tilts ? (pressing ? 0.3 : 0.8) : 0) - dial.alpha) * min(1, ms / 200)
+        let dialShow: CGFloat = clock - turned < 1500 ? 0.8 : 0
+        dial.alpha += (dialShow - dial.alpha) * min(1, ms / (dialShow > 0 ? 60 : 300))
         dialDot.position = CGPoint(x: g.x * 11, y: -g.y * 11)
     }
 

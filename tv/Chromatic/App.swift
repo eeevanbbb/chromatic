@@ -113,7 +113,7 @@ final class GameController: UIViewController {
         // The edges of the click pad turn gravity, unless the thumb slid there while aiming
         let arrows: [UIPress.PressType: CGPoint] = [.upArrow: .init(x: 0, y: -1), .downArrow: .init(x: 0, y: 1), .leftArrow: .init(x: -1, y: 0), .rightArrow: .init(x: 1, y: 0)]
         if let a = arrows[p.type] {
-            if p.key == nil, travel > 60 { scene.press() } else if !game.tilts { scene.aim = a }
+            if p.key == nil, travel > 60 { scene.press() } else if !game.tilts { scene.turn(a) }
             return true
         }
         switch p.type {

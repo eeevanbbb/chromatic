@@ -38,7 +38,7 @@ final class RemoteTests: XCTestCase {
         remote.press(.menu); sleep(1)
         XCTAssertFalse(app.buttons["Bounce"].exists, "Back closes the menu")
         XCTAssertEqual(app.state, .runningForeground)
-        remote.press(.left); sleep(2)
+        shot("dial-hidden"); remote.press(.left); shot("dial-shown"); sleep(3)
         shot("gravity-left")
         remote.press(.playPause, forDuration: 1.2)
         shot("clearing")
