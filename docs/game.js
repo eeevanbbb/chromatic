@@ -7,13 +7,15 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch = matchMedia('(pointer:coarse)').matches;
 
 // ---------- Settings ----------
-const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, enhanced: true, pause: false, v: 2 };
+const DEFAULTS = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, rainRate: 0.4, enhanced: true, pause: false, v: 2 };
+const cfg = { ...DEFAULTS };
 try {
   const old = JSON.parse(localStorage.getItem('chromatic') || '{}');
   if (old.v !== 2) { delete old.enhanced; old.v = 2; }   // saved before enhanced sound became the default
   Object.assign(cfg, old);
 } catch {}
-const save = () => { try { localStorage.setItem('chromatic', JSON.stringify(cfg)); } catch {} };
+const save = () => { markReset(); try { localStorage.setItem('chromatic', JSON.stringify(cfg)); } catch {} };
+function markReset() { $('reset').disabled = Object.keys(DEFAULTS).every(k => cfg[k] === DEFAULTS[k]); }
 
 // ---------- Notes: hue = pitch class, C to B ----------
 const HUES = ['#ff4d5e', '#ff7a45', '#ffa53a', '#ffd23f', '#c6e84a', '#6fe05a',
@@ -319,8 +321,8 @@ function clearAll() {
   if (drawing) { lines.forEach(l => l.dying || dropLine(l)); return; }
   const d = Math.hypot(g.x, g.y) > 0.2 ? g : { x: 0, y: 1 };
   for (const b of bricks) {                        // bricks fall out through the floor
-    b.collisionFilter.mask = 0; b.fade = b.fade || 1;
-    Body.setVelocity(b, { x: b.velocity.x * 0.3 + d.x * 5 + Math.random() * 2 - 1, y: b.velocity.y * 0.3 + d.y * 5 + Math.random() * 2 - 1 });
+    b.collisionFilter.mask = 0; b.fade = b.fade || 1; b.fadeMs = 2000; b.frictionAir = 0.07 + Math.random() * 0.05;  // sink slowly
+    Body.setVelocity(b, { x: b.velocity.x * 0.3 + d.x * 1.5 + Math.random() * 2 - 1, y: b.velocity.y * 0.3 + d.y * 1.5 + Math.random() * 2 - 1 });
   }
 }
 function undo() { const l = lines.filter(l => !l.dying).pop(); if (l) dropLine(l); }
@@ -340,17 +342,26 @@ $('back').onclick = () => { showHelp(false); $('info').focus({ focusVisible: fal
 function closePanel() { showHelp(false); $('panel').hidden = true; $('more').setAttribute('aria-expanded', false); }
 
 function sync() {
+  markReset();
   for (const k of ['voice', 'size']) for (const b of $(k).children) b.setAttribute('aria-pressed', b.dataset.v === String(cfg[k]));
-  $('bounce').value = cfg.bounce; $('weight').value = cfg.weight; $('rain').checked = cfg.rain; $('enhanced').checked = cfg.enhanced; $('pause').checked = cfg.pause;
+  $('bounce').value = cfg.bounce; $('weight').value = cfg.weight; $('rain').checked = cfg.rain; $('rainRate').value = cfg.rainRate; $('rainRow').hidden = !cfg.rain; $('enhanced').checked = cfg.enhanced; $('pause').checked = cfg.pause;
 }
 $('voice').onclick = e => { const v = e.target.dataset.v; if (v == null) return; cfg.voice = +v; if (ac && cfg.voice) loadSet(cfg.voice); sync(); save(); };
 $('size').onclick = e => { const v = e.target.dataset.v; if (!v) return; cfg.size = v; sync(); save(); };
-$('bounce').oninput = e => { cfg.bounce = +e.target.value; for (const b of bricks) b.restitution = 0.3 + cfg.bounce * 0.65; save(); };
+function setBounce(v) { cfg.bounce = v; for (const b of bricks) b.restitution = 0.3 + v * 0.65; }
+$('bounce').oninput = e => { setBounce(+e.target.value); save(); };
+$('reset').onclick = () => {                       // settings only: bricks and lines stay
+  Object.assign(cfg, DEFAULTS); setBounce(cfg.bounce); setMix();
+  if (ac) loadSet(cfg.voice);
+  sync(); save();
+};
 $('weight').oninput = e => { cfg.weight = +e.target.value; save(); };
 function setEnhanced(on) { cfg.enhanced = on; $('enhanced').checked = on; setMix(); save(); }
 $('enhanced').onchange = e => setEnhanced(e.target.checked);
 $('pause').onchange = e => { cfg.pause = e.target.checked; save(); };
-function setRain(on) { cfg.rain = on; $('rain').checked = on; save(); }
+function setRain(on) { cfg.rain = on; $('rain').checked = on; $('rainRow').hidden = !on; save(); }
+const rainGap = () => 1500 * 0.04 ** cfg.rainRate;    // a brick every 1.5 s up to 17 a second
+$('rainRate').oninput = e => { cfg.rainRate = +e.target.value; drip = Math.min(drip, rainGap()); save(); };
 $('rain').onchange = e => setRain(e.target.checked);
 
 const keys = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -449,7 +460,7 @@ function render(dt) {
   // lines, lit by whatever hits them
   ctx.lineCap = ctx.lineJoin = 'round';
   for (const l of lines) {
-    if (l.dying) l.dying -= dt / 350;
+    if (l.dying) l.dying -= dt / 800;
     const al = l.dying ? Math.max(0, l.dying) : 1;
     ctx.globalAlpha = al * 0.5; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5;
     ctx.beginPath(); l.pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
@@ -516,7 +527,7 @@ function advance(now) {
 
   drip -= dt;
   if (drip < 0 && (!started || (cfg.rain && !fingers.size))) {
-    drip = started ? 420 : 260;
+    drip = started ? rainGap() : 260;
     const m = Math.hypot(g.x, g.y) || 1, nx = -g.x / m, ny = -g.y / m;   // enter from the uphill side
     const side = Math.random() - 0.5;
     if (bricks.length < 60 || started) addBrick(W / 2 + nx * W / 2 + ny * side * W * 0.9, H / 2 + ny * H / 2 - nx * side * H * 0.9);
@@ -535,7 +546,7 @@ function advance(now) {
 
   let gone = false;
   for (const b of bricks) {
-    if (b.fade) b.fade -= dt / 700;
+    if (b.fade) b.fade -= dt / (b.fadeMs || 700);
     const p = b.position;
     if (b.fade < 0 || !(Math.abs(p.x - W / 2) < W + 300 && Math.abs(p.y - H / 2) < H + 300)) { b.dead = gone = true; Composite.remove(world, b); }
   }

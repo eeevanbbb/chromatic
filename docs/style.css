@@ -31,6 +31,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .row small{display:block;font-size:13px;line-height:1.3;color:#ffffffa0}
 .row input[type=checkbox]{flex:none}
 button.row{width:100%;text-align:left}
+button:disabled{opacity:.4;cursor:default}
+#start:disabled{opacity:0}
 #back{justify-content:flex-start;gap:8px;margin-left:-6px}
 dl{margin:0 0 10px}
 dl div{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:40px}

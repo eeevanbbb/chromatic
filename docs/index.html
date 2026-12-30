@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=a7d40b69">
+<link rel="stylesheet" href="style.css?v=3487e170">
 </head>
 <body>
 <canvas id="c" aria-label="Play area. Drag to make bricks."></canvas>
@@ -35,7 +35,9 @@
   <label class="row"><span>Bounce</span><input id="bounce" type="range" min="0" max="1" step="0.01"></label>
   <label class="row"><span>Gravity</span><input id="weight" type="range" min="0.1" max="1.6" step="0.01"></label>
   <label class="row"><span>Rain</span><input id="rain" type="checkbox" role="switch"></label>
+  <label class="row" id="rainRow"><span>Rain intensity</span><input id="rainRate" type="range" min="0" max="1" step="0.01"></label>
   <label class="row"><span>Pause in background</span><input id="pause" type="checkbox" role="switch"></label>
+  <button class="row" id="reset"><span>Reset to defaults</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v5h5M4.5 9a8 8 0 1 1-.5 5"/></svg></button>
   <button class="row" id="info"><span id="infoName">Keyboard shortcuts</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.1"/></svg></button>
  </div>
  <div id="help" hidden>
@@ -52,6 +54,6 @@
   <div id="dial" role="img" aria-label="Gravity direction. Drag to change it, or use the arrow keys."><i></i></div>
 </nav>
 <script src="matter.min.js?v=57578efe"></script>
-<script src="game.js?v=918aa1c2"></script>
+<script src="game.js?v=e0c404a1"></script>
 </body>
 </html>
