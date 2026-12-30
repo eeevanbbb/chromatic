@@ -7,7 +7,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch = matchMedia('(pointer:coarse)').matches;
 
 // ---------- Settings ----------
-const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, enhanced: false };
+const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, enhanced: false, pause: false };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('chromatic') || '{}')); } catch {}
 const save = () => { try { localStorage.setItem('chromatic', JSON.stringify(cfg)); } catch {} };
 
@@ -328,7 +328,7 @@ function closePanel() { $('panel').hidden = true; $('more').setAttribute('aria-e
 
 function sync() {
   for (const k of ['voice', 'size']) for (const b of $(k).children) b.setAttribute('aria-pressed', b.dataset.v === String(cfg[k]));
-  $('bounce').value = cfg.bounce; $('weight').value = cfg.weight; $('rain').checked = cfg.rain; $('enhanced').checked = cfg.enhanced;
+  $('bounce').value = cfg.bounce; $('weight').value = cfg.weight; $('rain').checked = cfg.rain; $('enhanced').checked = cfg.enhanced; $('pause').checked = cfg.pause;
 }
 $('voice').onclick = e => { const v = e.target.dataset.v; if (v == null) return; cfg.voice = +v; if (ac && cfg.voice) loadSet(cfg.voice); sync(); save(); };
 $('size').onclick = e => { const v = e.target.dataset.v; if (!v) return; cfg.size = v; sync(); save(); };
@@ -336,6 +336,7 @@ $('bounce').oninput = e => { cfg.bounce = +e.target.value; for (const b of brick
 $('weight').oninput = e => { cfg.weight = +e.target.value; save(); };
 function setEnhanced(on) { cfg.enhanced = on; $('enhanced').checked = on; setMix(); save(); }
 $('enhanced').onchange = e => setEnhanced(e.target.checked);
+$('pause').onchange = e => { cfg.pause = e.target.checked; save(); };
 function setRain(on) { cfg.rain = on; $('rain').checked = on; save(); }
 $('rain').onchange = e => setRain(e.target.checked);
 
@@ -380,7 +381,15 @@ function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request('scree
 addEventListener('pointerup', () => started && wake());
 document.addEventListener('visibilitychange', () => {
   if (!started) return;
-  if (document.hidden) { if (ac) ac.suspend().catch(() => {}); } else { wake(); keepAwake(); }
+  if (document.hidden) {
+    fingers.clear(); $('bar').classList.remove('busy');
+    if (cfg.pause) { if (ac) ac.suspend().catch(() => {}); } else runHidden(true);
+  } else {
+    runHidden(false); wake(); keepAwake();
+    rings = [];                                    // drop effects that piled up unseen
+    for (const b of bricks) { b.flash = 0; b.trail.length = 0; }
+    for (const l of lines) for (const s of l.segs) s.glow = 0;
+  }
 });
 
 // ---------- Drawing ----------
@@ -467,8 +476,20 @@ function render(dt) {
 // ---------- Loop ----------
 const STEP = 1000 / 120, TOP = 19;               // speed limit stops bricks passing through lines
 let prev = performance.now(), acc = 0, drip = 0;
+// Hidden tabs get no animation frames and slow timers, but a worker's timer keeps time.
+let ticker;
+function runHidden(on) {
+  if (ticker) { ticker.terminate(); ticker = null; }
+  if (!on) return;
+  ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16)'], { type: 'text/javascript' })));
+  ticker.onmessage = () => { if (document.hidden) advance(performance.now()); };
+}
 function frame(now) {
-  const dt = Math.min(50, now - prev); prev = now; acc += dt; clock += dt;
+  render(advance(now));
+  requestAnimationFrame(frame);
+}
+function advance(now) {
+  const dt = Math.max(0, Math.min(50, now - prev)); prev = now; acc += dt; clock += dt;
 
   if (!started) { aim.x = Math.sin(clock / 2600) * 0.45; aim.y = 0.75; }
   const ease = 1 - Math.exp(-dt / 70);
@@ -503,8 +524,7 @@ function frame(now) {
   }
   if (gone) bricks = bricks.filter(b => !b.dead);
   if (!fingers.size && clock - busyAt > 700) $('bar').classList.remove('dim');
-  render(dt);
-  requestAnimationFrame(frame);
+  return dt;
 }
 
 addEventListener('resize', resize);
