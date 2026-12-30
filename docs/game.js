@@ -177,7 +177,7 @@ const g = { x: 0, y: 1 }, aim = { x: 0, y: 1 };
 let sensor = false;
 function onTilt(e) {
   if (e.beta == null || e.gamma == null || (!touch && !e.beta && !e.gamma)) return;
-  sensor = true;
+  if (!sensor) { sensor = true; dial.hidden = true; }   // the phone itself is the control now
   const B = e.beta * Math.PI / 180, G = e.gamma * Math.PI / 180;
   const x = Math.cos(B) * Math.sin(G), y = Math.sin(B);
   const a = ((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0) * Math.PI / 180;
@@ -278,7 +278,7 @@ function undo() { const l = lines.filter(l => !l.dying).pop(); if (l) dropLine(l
 $('draw').onclick = () => { closePanel(); setDraw(!drawing); };
 $('undo').onclick = undo;
 $('clear').onclick = clearAll;
-$('more').onclick = () => { const open = $('panel').hidden; $('panel').hidden = !open; $('more').setAttribute('aria-expanded', open); };
+$('more').onclick = () => { hint(''); const open = $('panel').hidden; $('panel').hidden = !open; $('more').setAttribute('aria-expanded', open); };
 function closePanel() { $('panel').hidden = true; $('more').setAttribute('aria-expanded', false); }
 
 function sync() {
