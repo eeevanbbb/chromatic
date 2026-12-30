@@ -7,7 +7,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch = matchMedia('(pointer:coarse)').matches;
 
 // ---------- Settings ----------
-const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false };
+const cfg = { voice: 1, size: 'm', bounce: 0.72, weight: 0.8, rain: false, enhanced: false };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem('chromatic') || '{}')); } catch {}
 const save = () => { try { localStorage.setItem('chromatic', JSON.stringify(cfg)); } catch {} };
 
@@ -17,6 +17,7 @@ const HUES = ['#ff4d5e', '#ff7a45', '#ffa53a', '#ffd23f', '#c6e84a', '#6fe05a',
 
 // Twelve-tone row: no note repeats until all twelve have sounded.
 let row = [], last = -1;
+const heard = [];
 const notes = [];                                // recent notes, for debugging
 function nextNote() {
   if (!row.length) {
@@ -31,7 +32,7 @@ function nextNote() {
 // Each set is 27 chromatic samples from the original app. LOW is the MIDI note of the first.
 const LOW = { 1: 71, 2: 59, 3: 71 };
 const sets = {};
-let ac, master, wet, voices = 0;
+let ac, master, wet, comp, voices = 0;
 
 // The busier it gets, the harder a hit must be to sound, so avalanches stay musical.
 let crowd = 0, crowdAt = 0;
@@ -45,8 +46,8 @@ function initAudio() {
   // iOS: play even when the ring switch is set to silent
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-  const comp = ac.createDynamicsCompressor();
-  comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.25;
+  comp = ac.createDynamicsCompressor(); setMix();
+  comp.attack.value = 0.004; comp.release.value = 0.25;
   comp.connect(ac.destination);
   master = ac.createGain(); master.gain.value = 0.8; master.connect(comp);
   const verb = ac.createConvolver(), n = ac.sampleRate * 3.4 | 0, ir = ac.createBuffer(2, n, ac.sampleRate);
@@ -63,6 +64,23 @@ function initAudio() {
   loadSet(cfg.voice || 1);
 }
 
+// Enhanced sound squeezes less, so quiet hits stay quiet and big ones stay big
+function setMix() { if (comp) { comp.threshold.value = cfg.enhanced ? -9 : -16; comp.ratio.value = cfg.enhanced ? 3 : 5; } }
+
+// Enhanced sound places hits around the listener. HRTF panners are costly, so notes
+// share a fixed grid of them (9 across, 3 high), each made the first time it is needed.
+const spots = {};
+function spot(x, y) {
+  const i = Math.round(Math.max(0, Math.min(1, x / W)) * 8), j = Math.round(Math.max(0, Math.min(1, y / H)) * 2);
+  if (spots[i + ',' + j]) return spots[i + ',' + j];
+  const p = ac.createPanner(), az = (i / 4 - 1) * 1.3, up = (1 - j) * 0.7;   // up to 75 degrees to each side
+  p.panningModel = 'HRTF'; p.rolloffFactor = 0;
+  const at = [Math.sin(az) * Math.cos(up), Math.sin(up), -Math.cos(az) * Math.cos(up)];
+  if (p.positionX) { p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2]; } else p.setPosition(...at);
+  p.connect(master); p.connect(wet);
+  return spots[i + ',' + j] = p;
+}
+
 function loadSet(v) {
   if (sets[v]) return;
   const set = sets[v] = [];
@@ -76,10 +94,11 @@ function loadSet(v) {
     }).catch(e => console.warn('sound', v, i, e));
 }
 
-function play(pc, brick, force, x) {
+function play(pc, brick, force, x, y) {
   if (!ac || ac.state !== 'running' || !cfg.voice) return;
   const now = ac.currentTime;
-  if (voices > 40) return;
+  const rich = cfg.enhanced, light = rich && force < 0.15;
+  if (voices > (light ? 32 : rich ? 52 : 40)) return;                // keep room for the big hits
   const midi = pc + brick.octave, set = sets[cfg.voice], low = LOW[cfg.voice];
   let i = midi - low, shift = 0;
   while (i < 0) { i += 12; shift--; }
@@ -90,12 +109,20 @@ function play(pc, brick, force, x) {
   src.buffer = s.buf; src.playbackRate.value = 2 ** shift;
   f.type = 'lowpass'; f.frequency.value = 900 + 9000 * force;      // soft hits are darker
   g.gain.value = s.gain * (0.06 + 0.5 * force ** 1.3);
+  if (rich) {
+    f.frequency.value = (700 + 11000 * force) * (1.25 - 0.5 * y / H);  // higher up is a little brighter
+    const top = s.gain * (0.02 + 0.75 * force ** 1.5);
+    g.gain.value = top;
+    if (light) { g.gain.setValueAtTime(top, now + 0.02); g.gain.exponentialRampToValueAtTime(top * 0.01, now + 0.9); }
+  }
   src.connect(f); f.connect(g);
   let out = g;
-  if (ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, x / W * 2 - 1)) * 0.7; g.connect(out); }
-  out.connect(master); out.connect(wet);
+  if (rich) { g.connect(spot(x, y)); }
+  else if (ac.createStereoPanner) { out = ac.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, x / W * 2 - 1)) * 0.7; g.connect(out); }
+  if (!rich) { out.connect(master); out.connect(wet); }
   src.onended = () => { voices--; out.disconnect(); };
-  src.start(now + Math.random() * 0.012, s.at);
+  src.start(now + (rich ? 0 : Math.random() * 0.012), s.at);
+  if (light) src.stop(now + 0.95);
 }
 
 // ---------- World ----------
@@ -146,6 +173,7 @@ Events.on(engine, 'collisionStart', e => {
   for (const p of e.pairs) {
     const a = p.bodyA, b = p.bodyB, n = p.collision.normal;
     const v = Math.abs((a.velocity.x - b.velocity.x) * n.x + (a.velocity.y - b.velocity.y) * n.y);
+    if (cfg.enhanced && started && v > 0.35) touchSound(a, b, p, v);
     if (v < 0.9) continue;
     const free = [a, b].filter(q => q.w && clock - q.hitAt > 90);
     if (!free.length) continue;
@@ -159,8 +187,25 @@ Events.on(engine, 'collisionStart', e => {
     if (other.w) other.flash = Math.max(other.flash, force * 0.4);
     if (other.line) { other.glow = Math.max(other.glow, 0.4 + force * 0.6); other.pc = m.pc; }
     if (!calm && force > 0.12 && rings.length < 60) rings.push({ x: at.x, y: at.y, t: 0, f: force, pc: m.pc });
-    if (started) { notes.push(m.pc); if (notes.length > 240) notes.shift(); play(m.pc, m, force, at.x); }
+    if (started) { notes.push(m.pc); if (notes.length > 240) notes.shift(); if (!cfg.enhanced) play(m.pc, m, force, at.x, at.y); }
   }
+});
+
+// Enhanced sound: every contact is heard, as loud as speed and weight make it. Light
+// touches repeat the brick's own note; hits that change its color play the new one.
+let touches = [];
+function touchSound(a, b, p, v) {
+  const both = a.w && b.w, m = both ? (b.speed > a.speed ? b : a) : a.w ? a : b;
+  if (!m.w || clock - (m.touchAt ?? -1e9) < 55) return;
+  m.touchAt = clock;
+  const area = both ? Math.min(a.w * a.h, b.w * b.h) : m.w * m.h, at = p.collision.supports[0] || m.position;
+  touches.push({ m, x: at.x, y: at.y, force: Math.min(1, v / 16 * Math.sqrt(area / 700)) });
+}
+Events.on(engine, 'afterUpdate', () => {           // by now colors are settled, so the note matches
+  if (!touches.length) return;
+  touches.sort((a, b) => b.force - a.force);       // biggest first, in case voices run out
+  for (const t of touches) { heard.push(+t.force.toFixed(3)); if (heard.length > 400) heard.shift(); play(t.m.pc, t.m, t.force, t.x, t.y); }
+  touches = [];
 });
 
 // ---------- Lines ----------
@@ -283,24 +328,31 @@ function closePanel() { $('panel').hidden = true; $('more').setAttribute('aria-e
 
 function sync() {
   for (const k of ['voice', 'size']) for (const b of $(k).children) b.setAttribute('aria-pressed', b.dataset.v === String(cfg[k]));
-  $('bounce').value = cfg.bounce; $('weight').value = cfg.weight; $('rain').checked = cfg.rain;
+  $('bounce').value = cfg.bounce; $('weight').value = cfg.weight; $('rain').checked = cfg.rain; $('enhanced').checked = cfg.enhanced;
 }
 $('voice').onclick = e => { const v = e.target.dataset.v; if (v == null) return; cfg.voice = +v; if (ac && cfg.voice) loadSet(cfg.voice); sync(); save(); };
 $('size').onclick = e => { const v = e.target.dataset.v; if (!v) return; cfg.size = v; sync(); save(); };
 $('bounce').oninput = e => { cfg.bounce = +e.target.value; for (const b of bricks) b.restitution = 0.3 + cfg.bounce * 0.65; save(); };
 $('weight').oninput = e => { cfg.weight = +e.target.value; save(); };
-$('rain').onchange = e => { cfg.rain = e.target.checked; save(); };
+function setEnhanced(on) { cfg.enhanced = on; $('enhanced').checked = on; setMix(); save(); }
+$('enhanced').onchange = e => setEnhanced(e.target.checked);
+function setRain(on) { cfg.rain = on; $('rain').checked = on; save(); }
+$('rain').onchange = e => setRain(e.target.checked);
 
 const keys = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', e => {
-  if (!started || e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey) return;
-  const k = keys[e.key];
+  if (!started || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = keys[e.key], key = e.key.toLowerCase();
+  if (k && e.target.type === 'range') return;      // arrows move a focused slider
   if (k) { [aim.x, aim.y] = k; e.preventDefault(); }
-  else if (e.key === 'd') setDraw(!drawing);
-  else if (e.key === 'c') clearAll();
-  else if (e.key === 'z') undo();
-  else if (e.key === 's') kick(12);
-  else if (e.key === 'Escape') closePanel();
+  else if (e.repeat) return;
+  else if (key === 'd') setDraw(!drawing);
+  else if (key === 'r') { setRain(!cfg.rain); hint(cfg.rain ? 'Rain on' : 'Rain off', 1200); }
+  else if (key === 'e') { setEnhanced(!cfg.enhanced); hint(cfg.enhanced ? 'Enhanced sound on' : 'Enhanced sound off', 1200); }
+  else if (key === 'delete' || key === 'backspace' || key === 'c') { e.preventDefault(); clearAll(); }
+  else if (key === 'z') undo();
+  else if (key === 's') kick(12);
+  else if (key === 'escape') closePanel();
 });
 
 let hintT;
@@ -458,6 +510,6 @@ function frame(now) {
 addEventListener('resize', resize);
 resize(); sync();
 requestAnimationFrame(frame);
-window.__chromatic = { get state() { return { notes, bricks: bricks.length, lines: lines.length, voices, audio: ac && ac.state, loaded: (sets[cfg.voice] || []).filter(Boolean).length, g: { ...g }, sensor,
+window.__chromatic = { get state() { return { notes, heard, bricks: bricks.length, lines: lines.length, voices, audio: ac && ac.state, loaded: (sets[cfg.voice] || []).filter(Boolean).length, g: { ...g }, sensor,
   escaped: bricks.filter(b => !b.fade && (b.position.x < 0 || b.position.y < 0 || b.position.x > W || b.position.y > H)).length }; } };
 }
