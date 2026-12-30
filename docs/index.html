@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chromatic</title>
+<meta name="description" content="Drag to make bricks. Tilt to pour them. Every collision plays a note.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="Play area. Drag to make bricks."></canvas>
+
+<button id="start">
+  <span class="title">Chromatic</span>
+  <span class="how">Drag to make bricks. <span id="howTilt">Tilt to pour them.</span></span>
+  <span class="go">Tap to play</span>
+</button>
+
+<p id="hint" aria-live="polite"></p>
+
+<div id="panel" hidden>
+  <div class="row"><span>Sound</span><div class="seg" id="voice">
+    <button data-v="1">One</button><button data-v="2">Two</button><button data-v="3">Three</button><button data-v="0">Off</button></div></div>
+  <div class="row"><span>Bricks</span><div class="seg" id="size">
+    <button data-v="s">Small</button><button data-v="m">Mixed</button><button data-v="l">Large</button></div></div>
+  <label class="row"><span>Bounce</span><input id="bounce" type="range" min="0" max="1" step="0.01"></label>
+  <label class="row"><span>Gravity</span><input id="weight" type="range" min="0.1" max="1.6" step="0.01"></label>
+  <label class="row"><span>Rain</span><input id="rain" type="checkbox" role="switch"></label>
+</div>
+
+<nav id="bar" hidden>
+  <button id="draw" aria-pressed="false" aria-label="Draw lines"><svg viewBox="0 0 24 24"><path d="M3 17c4-12 7 3 11-5 1.5-3 3-6 7-6"/></svg></button>
+  <button id="undo" aria-label="Undo last line" hidden><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 12H9"/></svg></button>
+  <button id="clear" aria-label="Clear bricks"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+  <button id="more" aria-expanded="false" aria-controls="panel" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/></svg></button>
+  <div id="dial" role="img" aria-label="Gravity direction. Drag to change it, or use the arrow keys."><i></i></div>
+</nav>
+<script src="matter.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
